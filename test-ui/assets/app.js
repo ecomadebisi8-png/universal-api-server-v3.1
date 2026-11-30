@@ -261,6 +261,7 @@ function renderChrome(active) {
     ['api-keys.html', 'API Keys'],
     ['ai.html', 'AI'],
     ['apps.html', 'Apps'],
+    ['webhooks.html', 'Webhooks'],
     ['sandbox.html', 'Sandbox'],
     ['database.html', 'Database'],
     ['events.html', 'Events'],
@@ -274,7 +275,7 @@ function renderChrome(active) {
       <div class="brand-mark">UAS</div>
       <div>
         <div class="brand-text">Universal API Server</div>
-        <div class="brand-sub">v3.6 test console</div>
+        <div class="brand-sub">v3.7 test console</div>
       </div>
     </a>
     <nav class="topnav">
@@ -315,7 +316,7 @@ function renderChrome(active) {
   document.body.appendChild(toasts)
 
   const foot = document.createElement('footer')
-  foot.innerHTML = 'Built with <span class="heart">♥</span> for Temiloluwa — Universal API Server v3.6 · Hono + Cloudflare Workers + D1'
+  foot.innerHTML = 'Built with <span class="heart">♥</span> for Temiloluwa — Universal API Server v3.7 · Hono + Cloudflare Workers + D1'
   document.body.appendChild(foot)
 
   renderTokenBar()
