@@ -17,6 +17,12 @@ const Store = {
   set email(v) { localStorage.setItem('uas_email', v) },
   get apiKey() { return localStorage.getItem('uas_api_key') || '' },
   set apiKey(v) { localStorage.setItem('uas_api_key', v) },
+  /** v3.4/v3.5: the account's owner-class default key plaintext, captured at login/register/rotate */
+  get defaultKey() { return localStorage.getItem('uas_default_key') || '' },
+  set defaultKey(v) {
+    if (v) localStorage.setItem('uas_default_key', v)
+    else localStorage.removeItem('uas_default_key')
+  },
   get avatar() { return localStorage.getItem('uas_avatar') || '' },
   set avatar(v) {
     if (v) localStorage.setItem('uas_avatar', v)
@@ -34,6 +40,7 @@ const Store = {
     localStorage.removeItem('uas_email')
     localStorage.removeItem('uas_avatar')
     localStorage.removeItem('uas_avatar_display')
+    localStorage.removeItem('uas_default_key')
   },
 }
 
@@ -146,6 +153,11 @@ function captureTokens(data) {
     Store.token = data.access_token
     if (data.refresh_token) Store.refresh = data.refresh_token
     if (data.user?.email) Store.email = data.user.email
+    // v3.4: login/reload responses carry the owner-class default key plaintext
+    if (data.default_api_key) {
+      Store.defaultKey = data.default_api_key
+      if (!Store.apiKey) Store.apiKey = data.default_api_key // first visit: activate it
+    }
     renderTokenBar()
     loadProfile() // pulls the stored avatar so every page can show it
     toast('ok', 'Session captured', `Signed in as ${data.user?.email || 'user'} — token stored locally`)
@@ -248,6 +260,7 @@ function renderChrome(active) {
     ['auth.html', 'Auth'],
     ['api-keys.html', 'API Keys'],
     ['ai.html', 'AI'],
+    ['apps.html', 'Apps'],
     ['sandbox.html', 'Sandbox'],
     ['database.html', 'Database'],
     ['events.html', 'Events'],
@@ -261,7 +274,7 @@ function renderChrome(active) {
       <div class="brand-mark">UAS</div>
       <div>
         <div class="brand-text">Universal API Server</div>
-        <div class="brand-sub">v3.4 test console</div>
+        <div class="brand-sub">v3.5 test console</div>
       </div>
     </a>
     <nav class="topnav">
@@ -302,7 +315,7 @@ function renderChrome(active) {
   document.body.appendChild(toasts)
 
   const foot = document.createElement('footer')
-  foot.innerHTML = 'Built with <span class="heart">♥</span> for Temiloluwa — Universal API Server v3.4 · Hono + Cloudflare Workers + D1'
+  foot.innerHTML = 'Built with <span class="heart">♥</span> for Temiloluwa — Universal API Server v3.5 · Hono + Cloudflare Workers + D1'
   document.body.appendChild(foot)
 
   renderTokenBar()
