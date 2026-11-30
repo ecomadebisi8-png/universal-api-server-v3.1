@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI — Universal API Server v3.4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-page="ai.html">
+<div class="shell">
+
+  <section class="hero">
+    <h1>Talk to the <span class="grad">server's AI</span></h1>
+    <p>Cloudflare Workers AI, metered per API key. Your <strong>default key</strong> (owner class) carries the biggest daily budget — every key you mint yourself works too, just with a smaller budget. OpenAI-compatible at <span class="mono">POST /v1/chat/completions</span>.</p>
+  </section>
+
+  <div class="card">
+    <div class="card-title">🔑 Session</div>
+    <div class="card-desc">Register or log in, then load the default key. Everything on this page runs through it.</div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      <button class="btn primary" onclick="loadDefaultKey()">Load default key</button>
+      <button class="btn ghost" onclick="rotateDefaultKey()">Rotate default key</button>
+      <button class="btn ghost" onclick="refreshQuota()">Refresh quota</button>
+    </div>
+    <div class="record-grid" id="quota-grid" style="margin-top:12px"><div class="console-empty">// quota appears here</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">💬 Chat</div>
+    <div class="card-desc">Prompt in, tokens out. Leave <span class="mono">model</span> blank for the fine-tuned default.</div>
+    <label class="field-label" for="chat-msg">Message</label>
+    <textarea id="chat-msg" rows="3" placeholder="hey uas, who are you?"></textarea>
+    <label class="field-label" for="chat-model">Model (optional)</label>
+    <input id="chat-model" placeholder="@cf/meta/llama-3.1-8b-instruct-fp8">
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" onclick="sendChat()">Send</button>
+      <button class="btn ghost" onclick="sendChatStream()">Send (stream)</button>
+    </div>
+    <div class="small muted" style="margin-top:8px">Stream renders token-by-token; plain waits for the whole reply.</div>
+    <div class="chat-out" id="chat-out"><div class="console-empty">// the reply lands here</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🧮 Embeddings</div>
+    <div class="card-desc">One line per text → 768-dim vectors (bge-base). Useful for search and recommendations.</div>
+    <textarea id="embed-input" rows="2" placeholder="chelsea football club">chelsea football club</textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" onclick="sendEmbed()">Embed</button></div>
+    <div class="small muted" id="embed-out" style="margin-top:8px">// vector summary lands here</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🗺️ Endpoints</div>
+    <div class="endpoint-terms">
+      <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/ai/chat</span><span class="grow"></span><span class="pill green">{ messages, model?, max_tokens?, stream? }</span></div>
+      <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/ai/embed</span><span class="grow"></span><span class="pill">{ texts: string[] }</span></div>
+      <div class="endpoint"><span class="chip get">GET</span><span class="path">/api/v1/ai/models</span><span class="grow"></span><span class="pill">catalog + fine-tune</span></div>
+      <div class="endpoint"><span class="chip get">GET</span><span class="path">/api/v1/ai/quota</span><span class="grow"></span><span class="pill">used / budget</span></div>
+      <div class="endpoint"><span class="chip post">POST</span><span class="path">/v1/chat/completions</span><span class="grow"></span><span class="pill green">OpenAI-compatible</span></div>
+      <div class="endpoint"><span class="chip get">GET</span><span class="path">/api/v1/auth/api-keys/default</span><span class="grow"></span><span class="pill">default key info</span></div>
+      <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/api-keys/default/rotate</span><span class="grow"></span><span class="pill">re-issue, old dies</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📡 Response console</div>
+    <div class="console">
+      <div class="console-head"><span>live</span><span style="flex:1"></span>
+        <button class="btn small ghost" onclick="clearConsole()">clear</button>
+      </div>
+      <div class="console-body" id="console"><div class="console-empty">// responses appear here</div></div>
+    </div>
+  </div>
+
+</div>
+<style>
+  .field-label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  textarea,input[type=text],#chat-model{width:100%;background:var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:14px;resize:vertical}
+  #chat-model:focus{outline:none;border-color:var(--accent)}
+  .chat-out{margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;min-height:48px;font-size:14px;white-space:pre-wrap}
+</style>
+<script src="assets/app.js"></script>
+<script>
+  function clearConsole() { document.getElementById('console').innerHTML = '<div class="console-empty">// responses appear here</div>' }
+
+  /* -- key plumbing -- */
+  async function loadDefaultKey() {
+    if (!Store.token) { toast('err', 'No session', 'Login on the Auth page first'); return }
+    const r = await api('GET', '/api/v1/auth/api-keys/default')
+    consoleLog('console', 'GET', '/api/v1/auth/api-keys/default', r)
+    if (r.status !== 200) return
+    const hint = r.data?.default_key?.id
+      ? `id ${String(r.data.default_key.id).slice(0, 8)}… · ${r.data.default_key.note}`
+      : r.data?.default_key?.note || '—'
+    toast('info', 'Default key', hint)
+    refreshQuota()
+  }
+
+  async function rotateDefaultKey() {
+    if (!Store.token) return toast('err', 'No session', 'Login first')
+    if (!confirm('Rotate? The old default key stops working immediately.')) return
+    const r = await api('POST', '/api/v1/auth/api-keys/default/rotate')
+    consoleLog('console', 'POST', '/api/v1/auth/api-keys/default/rotate', r)
+    if (r.status === 200 && r.data?.key) {
+      Store.apiKey = r.data.key
+      toast('ok', 'Rotated', 'New default key loaded into this browser')
+      renderTokenBar()
+      refreshQuota()
+    }
+  }
+
+  async function refreshQuota() {
+    if (!Store.token && !Store.apiKey) return
+    const r = await api('GET', '/api/v1/ai/quota', undefined, { useApiKey: true })
+    consoleLog('console', 'GET', '/api/v1/ai/quota', r)
+    if (r.status !== 200) return
+    renderCards('quota-grid', [r.data], [
+      { label: 'key', get: (q) => q.key_class === 'owner' ? 'default · OWNER' : 'standard', color: (q) => q.key_class === 'owner' ? 'var(--cyan)' : 'var(--muted)' },
+      { label: 'used today', get: (q) => `${q.today.used_tokens} tok / ${q.today.requests} req` },
+    ])
+  }
+
+  /* -- chat -- */
+  function authHeaders() {
+    const h = { 'Content-Type': 'application/json' }
+    if (Store.apiKey) h['X-API-Key'] = Store.apiKey
+    else if (Store.token) h['Authorization'] = `Bearer ${Store.token}`
+    return h
+  }
+
+  function chatBody() {
+    const text = document.getElementById('chat-msg').value.trim()
+    const model = document.getElementById('chat-model').value.trim()
+    const body = { messages: [{ role: 'user', content: text }], max_tokens: 512, temperature: 0.7 }
+    if (model) body.model = model
+    return body
+  }
+
+  async function sendChat() {
+    const text = document.getElementById('chat-msg').value.trim()
+    if (!text) return toast('err', 'Empty', 'Type a message first')
+    const r = await api('POST', '/api/v1/ai/chat', chatBody())
+    consoleLog('console', 'POST', '/api/v1/ai/chat', r)
+    const out = document.getElementById('chat-out')
+    if (r.status === 200) {
+      // esc() encodes &<>"' — content is untrusted server output, so escape it
+      out.innerHTML = `<div class="small muted">model ${esc(r.data.model)} · ${r.data.usage.total_tokens} tokens</div>` + esc(r.data.response)
+    }
+    else if (r.status === 429) out.textContent = 'Daily quota exceeded — see the quota card above.'
+    refreshQuota()
+  }
+
+  async function sendChatStream() {
+    const text = document.getElementById('chat-msg').value.trim()
+    if (!text) return toast('err', 'Empty', 'Type a message first')
+    const out = document.getElementById('chat-out')
+    out.textContent = ''
+    try {
+      const res = await fetch(`${Store.base}/api/v1/ai/chat`, {
+        method: 'POST', headers: authHeaders(), body: JSON.stringify(chatBody()),
+      })
+      if (res.status !== 200) {
+        const t = await res.text()
+        out.textContent = `HTTP ${res.status} — ${t.slice(0, 200)}`
+        consoleLog('console', 'POST', '/api/v1/ai/chat (stream)', { status: res.status, data: t.slice(0, 400) })
+        return
+      }
+      const reader = res.body.getReader()
+      const dec = new TextDecoder()
+      let buf = '', full = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        const idx = buf.indexOf('\n')
+        if (idx === -1) continue
+        const line = buf.slice(0, idx).trim()
+        buf = buf.slice(idx + 1)
+        const body = line.startsWith('data:') ? line.slice(5).trim() : line
+        if (!body || body === '[DONE]') continue
+        try {
+          const delta = JSON.parse(body).response ?? JSON.parse(body)
+          full += delta
+          out.textContent = full
+        } catch { /* partial json across frames */ }
+      }
+      consoleLog('console', 'POST', '/api/v1/ai/chat (stream)', { status: 200, note: `${full.length} chars rendered` })
+    } catch (e) {
+      out.textContent = `stream error: ${String(e)}`
+    }
+    refreshQuota()
+  }
+
+  async function sendEmbed() {
+    const raw = document.getElementById('embed-input').value
+    const texts = raw.split('\n').map((s) => s.trim()).filter(Boolean)
+    if (!texts.length) return toast('err', 'Empty', 'One text per line')
+    const r = await api('POST', '/api/v1/ai/embed', { texts })
+    consoleLog('console', 'POST', '/api/v1/ai/embed', r)
+    const out = document.getElementById('embed-out')
+    if (r.status === 200) out.textContent = `got ${r.data.count} vectors · model ${r.data.model}`
+    else out.textContent = `HTTP ${r.status}`
+    refreshQuota()
+  }
+
+  setTimeout(refreshQuota, 80)
+</script>
+</body>
+</html>
