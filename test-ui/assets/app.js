@@ -274,7 +274,7 @@ function renderChrome(active) {
       <div class="brand-mark">UAS</div>
       <div>
         <div class="brand-text">Universal API Server</div>
-        <div class="brand-sub">v3.5 test console</div>
+        <div class="brand-sub">v3.6 test console</div>
       </div>
     </a>
     <nav class="topnav">
@@ -315,7 +315,7 @@ function renderChrome(active) {
   document.body.appendChild(toasts)
 
   const foot = document.createElement('footer')
-  foot.innerHTML = 'Built with <span class="heart">♥</span> for Temiloluwa — Universal API Server v3.5 · Hono + Cloudflare Workers + D1'
+  foot.innerHTML = 'Built with <span class="heart">♥</span> for Temiloluwa — Universal API Server v3.6 · Hono + Cloudflare Workers + D1'
   document.body.appendChild(foot)
 
   renderTokenBar()
