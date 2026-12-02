@@ -51,7 +51,32 @@
     <a class="card" href="api-keys.html" style="text-decoration:none;color:inherit">
       <div class="card-title">🗝️ API Keys</div>
       <div class="card-desc">Create service keys (read / write / admin), list yours, revoke. Keys show once — we keep it that way.</div>
+      <span class="pill green">7 endpoints</span>
+    </a>
+    <a class="card" href="ai.html" style="text-decoration:none;color:inherit">
+      <div class="card-title">🧠 AI <span class="pill green">streaming</span></div>
+      <div class="card-desc">Chat with per-key quotas, models, embeddings, persistent conversations + user memory, OpenAI-compatible call shapes.</div>
+      <span class="pill green">12 endpoints</span>
+    </a>
+    <a class="card" href="apps.html" style="text-decoration:none;color:inherit">
+      <div class="card-title">📱 Apps</div>
+      <div class="card-desc">Create app namespaces, mint app-scoped keys, see app-scoped items and events. One account, many products.</div>
+      <span class="pill green">5 endpoints</span>
+    </a>
+    <a class="card" href="events.html" style="text-decoration:none;color:inherit">
+      <div class="card-title">📡 Events</div>
+      <div class="card-desc">The real-time bus: live SSE stream per app, history, cursor sync. Everything the server did, as it happens.</div>
       <span class="pill green">3 endpoints</span>
+    </a>
+    <a class="card" href="webhooks.html" style="text-decoration:none;color:inherit">
+      <div class="card-title">🪝 Webhooks <span class="pill green">HMAC signed</span></div>
+      <div class="card-desc">Subscribe https URLs to your events, watch the outbox deliver (retries, backoff, dead letters), fire a signed test, verify signatures.</div>
+      <span class="pill green">8 endpoints</span>
+    </a>
+    <a class="card" href="profile.html" style="text-decoration:none;color:inherit">
+      <div class="card-title">🪪 Profile</div>
+      <div class="card-desc">Your profile + B2 avatar storage with short-lived signed read URLs — the private bucket stays private.</div>
+      <span class="pill green">6 endpoints</span>
     </a>
     <a class="card" href="sandbox.html" style="text-decoration:none;color:inherit">
       <div class="card-title">🧪 Sandbox</div>
@@ -67,6 +92,11 @@
       <div class="card-title">👑 Admin <span class="pill red">owner-only</span></div>
       <div class="card-desc">Stats, live request logs, user list, role management. 403 for everyone not in ADMIN_EMAILS.</div>
       <span class="pill green">5 endpoints</span>
+    </a>
+    <a class="card" id="docs-card" href="#" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+      <div class="card-title">📄 API Docs <span class="pill green">Swagger</span></div>
+      <div class="card-desc">The full OpenAPI 3.1 spec (48 paths, security per endpoint) — browse and try every call in the browser. What the SDKs generate from.</div>
+      <span class="pill">GET /docs</span>
     </a>
   </div>
 
@@ -94,6 +124,8 @@
 <script src="assets/app.js"></script>
 <script>
   document.getElementById('base-url').value = Store.base
+  // v3.8: docs card points at the live worker's /docs (Swagger UI)
+  document.getElementById('docs-card').href = Store.base.replace(/\/$/, '') + '/docs'
   function saveBase() {
     Store.base = document.getElementById('base-url').value
     toast('ok', 'Base URL saved', Store.base)
