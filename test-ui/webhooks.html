@@ -49,6 +49,17 @@
     <div class="record-grid" id="del-grid" style="margin-top:10px"><div class="console-empty">// trigger an event (e.g. create an item on the Database page) — the cron delivers within a couple of minutes</div></div>
   </div>
 
+  <div class="card">
+    <div class="card-title">📥 Built-in test inbox <span class="pill green">no external service needed</span></div>
+    <div class="card-desc">Point a webhook at <span class="mono" id="inbox-url-label"></span> and every real event lands here, signed and verified — the worker is its own receiver, so nothing to deploy on your side. Watch deliveries arrive below as you trigger them.</div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      <button class="btn primary" onclick="createInboxWebhook()">Create webhook → inbox</button>
+      <button class="btn" onclick="loadInbox()">Refresh inbox</button>
+      <button class="btn danger" onclick="clearInbox()">Clear inbox</button>
+    </div>
+    <div class="record-grid" id="inbox-grid" style="margin-top:10px"><div class="console-empty">// create the webhook above, then open the Database page and POST an item — the signed landing appears here within a minute</div></div>
+  </div>
+
   <div class="grid two">
     <div class="card">
       <div class="card-title">🧪 Event catalog</div>
@@ -188,6 +199,56 @@ if (digest !== v) reject('forged')
     if (r.status === 200) { selected.active = active ? 1 : 0; toast('ok', active ? 'Resumed' : 'Paused', ''); listWebhooks(); }
   }
 
+  /* -- built-in test inbox (v3.8) -- */
+  function inboxUrl() { return Store.base.replace(/\/$/, '') + '/api/v1/webhooks/inbox' }
+
+  function createInboxWebhook() {
+    if (!Store.token) { toast('err', 'No session', 'Login on the Auth page first'); return }
+    document.getElementById('wh-url').value = inboxUrl()
+    document.getElementById('wh-events').value = 'item.created, api_key.created, app.created'
+    document.getElementById('wh-desc').value = 'built-in inbox test'
+    registerWebhook()
+  }
+
+  async function loadInbox() {
+    if (!Store.token) { toast('err', 'No session', 'Login first'); return }
+    const r = await api('GET', '/api/v1/webhooks/inbox')
+    consoleLog('console', 'GET', '/api/v1/webhooks/inbox', r)
+    const rows = r.data?.deliveries ?? []
+    const box = document.getElementById('inbox-grid')
+    if (!rows.length) {
+      box.innerHTML = '<div class="console-empty">// nothing yet — create the webhook, then trigger an event (Database page → POST item). Landings appear within ~1 minute.</div>'
+      return
+    }
+    box.innerHTML = rows.map((d) => {
+      let payload = '—'
+      try {
+        const parsed = JSON.parse(d.body)
+        payload = JSON.stringify(parsed.data ?? parsed, null, 1)
+        if (payload.length > 260) payload = payload.slice(0, 260) + '…'
+      } catch { payload = d.body?.slice(0, 120) + '…' }
+      return `
+      <div class="record">
+        <div class="rec-row"><span class="rec-k">event</span><span class="rec-v mono">${esc(d.event_type)}</span></div>
+        <div class="rec-row"><span class="rec-k">signature</span>
+          <span class="rec-v mono" style="font-size:11px;color:${d.verified ? 'var(--green)' : 'var(--red)'}" onclick="copyValue(this.textContent,'signature')">${esc(d.signature ?? 'none')}</span></div>
+        <div class="rec-row"><span class="rec-k">verified</span>
+          <span class="rec-v" style="color:${d.verified ? 'var(--green)' : 'var(--red)'}">${d.verified ? '✔ HMAC valid' : '✘ ' + esc(d.receive_note ?? 'failed')}</span></div>
+        <div class="rec-row"><span class="rec-k">received</span><span class="rec-v mono">${esc(fmtT(d.created_at))}</span></div>
+        <div class="rec-row"><span class="rec-k">payload</span></div>
+        <pre class="mono" style="margin:0;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--card);white-space:pre-wrap;font-size:11.5px;max-height:150px;overflow:auto">${esc(payload)}</pre>
+      </div>`
+    }).join('')
+  }
+
+  async function clearInbox() {
+    if (!Store.token) { toast('err', 'No session', 'Login first'); return }
+    if (!confirm('Clear all inbox rows?')) return
+    const r = await api('DELETE', '/api/v1/webhooks/inbox')
+    consoleLog('console', 'DELETE', '/api/v1/webhooks/inbox', r)
+    if (r.status === 200) { toast('ok', 'Inbox cleared', r.data?.removed + ' removed'); loadInbox() }
+  }
+
   async function deleteWebhook() {
     if (!selected) return
     if (!confirm('Delete this webhook? Pending deliveries are cancelled.')) return
@@ -204,7 +265,8 @@ if (digest !== v) reject('forged')
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    if (Store.token) { listWebhooks(); loadCatalog() }
+    document.getElementById('inbox-url-label').textContent = inboxUrl()
+    if (Store.token) { listWebhooks(); loadCatalog(); loadInbox() }
   })
 </script>
 </body>
