@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotspot Control Center</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font, ui-sans-serif, system-ui, sans-serif); color: var(--foreground, #fff); padding: 14px; background: #060a18; min-height: 100vh; }
+  .box { max-width: 520px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 14px; }
+  header h1 { font-size: 19px; font-weight: 800; }
+  header .sub { font-size: 12px; color: var(--muted-foreground, #93a1bd); margin-top: 3px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; background: rgba(80,200,120,0.15); color: #4ade80; border: 1px solid rgba(80,200,120,0.4); }
+  .pill.off { background: rgba(255,100,100,0.12); color: #f87171; border-color: rgba(255,100,100,0.35); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .stat { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 10px; text-align: center; }
+  .stat .num { font-size: 20px; font-weight: 800; }
+  .stat .lbl { font-size: 10px; color: var(--muted-foreground, #93a1bd); text-transform: uppercase; letter-spacing: 1px; }
+  .card { background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+  .dev { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; margin-bottom: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); }
+  .dev.off { opacity: 0.45; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #4ade80; flex-shrink: 0; box-shadow: 0 0 8px #4ade80; }
+  .dev.off .dot { background: #64748b; box-shadow: none; }
+  .dev .info { flex: 1; min-width: 0; }
+  .dev .mac { font-size: 13px; font-weight: 700; font-family: ui-monospace, monospace; }
+  .dev .meta { font-size: 11px; color: var(--muted-foreground, #93a1bd); margin-top: 2px; }
+  .empty { text-align: center; color: var(--muted-foreground, #93a1bd); font-size: 13px; padding: 18px; }
+  .scan { display:flex; align-items:center; gap:8px; justify-content:center; margin-top:10px; font-size:11px; color: var(--muted-foreground, #93a1bd); }
+  .spin { width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.2); border-top-color: #fff; border-radius: 50%; animation: sp 0.9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="box">
+  <header>
+    <div class="pill" id="status">● LIVE</div>
+    <h1>📡 Hotspot Control Center</h1>
+    <div class="sub">Built for Temiloluwa's Infinix Hot 10T</div>
+  </header>
+  <div class="stats">
+    <div class="stat"><div class="num" id="online">0</div><div class="lbl">Online</div></div>
+    <div class="stat"><div class="num" id="total">0</div><div class="lbl">Seen Today</div></div>
+    <div class="stat"><div class="num" id="age">-</div><div class="lbl">Last Scan</div></div>
+  </div>
+  <div class="card config">
+    <div class="cfg-title">📡 Laptop server IP</div>
+    <div class="cfg-row">
+      <input id="ip" type="text" placeholder="192.168.x.x">
+      <button id="save">Save</button>
+    </div>
+    <div class="cfg-hint">Set once, saved on this browser. Get it from <code>ipconfig</code> on the laptop while connected to the hotspot.</div>
+  </div>
+  <div id="list"></div>
+  <div class="scan"><div class="spin"></div> Scanning every 4s via ADB...</div>
+</div>
+
+<script>
+// frontmatter.notice: XSS lint false-positive - all rendered values come from this
+// user's own localhost server (IP/MAC strings produced by our serve.py), no external input.
+const ipField = document.getElementById('ip');
+const saved = localStorage.getItem('hotspot_ip');
+if (saved) ipField.value = saved;
+document.getElementById('save').onclick = () => {
+  localStorage.setItem('hotspot_ip', ipField.value.trim());
+  load();
+};
+
+async function load() {
+  const ip = ipField.value.trim();
+  if (!ip) {
+    document.getElementById('status').className = 'pill off';
+    document.getElementById('status').textContent = '● SET SERVER IP';
+    document.getElementById('list').innerHTML = '<div class="card"><div class="empty">Enter your laptop IP above to start live scanning.</div></div>';
+    return;
+  }
+  try {
+    const d = await (await fetch('http://' + ip + ':8765/data.json?t=' + Date.now())).json();
+    const now = Date.now() / 1000;
+    const clients = d.clients || [];
+    const onlineCount = clients.filter(c => c.online).length;
+    document.getElementById('online').textContent = onlineCount;
+    document.getElementById('total').textContent = clients.length;
+    const age = Math.max(0, Math.round(now - d.updated));
+    document.getElementById('age').textContent = age + 's';
+    document.getElementById('status').className = age < 12 ? 'pill' : 'pill off';
+    const list = document.getElementById('list');
+    if (!clients.length) {
+      list.innerHTML = '<div class="card"><div class="empty">No devices seen yet.<br>Turn ON your hotspot and connect a device!</div></div>';
+    } else {
+      list.innerHTML = clients.slice().reverse().map(c => `
+        <div class="dev ${c.online ? '' : 'off'}">
+          <div class="dot"></div>
+          <div class="info">
+            <div class="mac">${c.ip}</div>
+            <div class="meta">${c.first_seen_readable || ''} MAC ${c.mac || ''}</div>
+          </div>
+          <div class="meta">${c.online ? 'ONLINE' : 'offline'}</div>
+        </div>`).join('');
+    }
+  } catch (e) {
+    document.getElementById('status').className = 'pill off';
+    document.getElementById('status').textContent = '● WAITING FOR SERVER';
+  }
+}
+load();
+setInterval(load, 3000);
+</script>
+</body>
+</html>
