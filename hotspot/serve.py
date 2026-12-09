@@ -19,6 +19,40 @@ def adb_neigh():
             rows.append((f[0], f[5], f[3]))  # ip, iface, mac
     return rows
 
+OUI_VENDORS = [
+    ("00:1b:63", "Apple"), ("00:1e:c2", "Apple"), ("00:23:df", "Apple"),
+    ("00:25:00", "Apple"), ("00:26:bb", "Apple"), ("3c:07:54", "Apple"),
+    ("40:cb:c0", "Apple"), ("54:26:96", "Apple"), ("a4:83:e7", "Apple"),
+    ("00:12:fb", "Samsung"), ("00:16:6c", "Samsung"), ("00:1d:25", "Samsung"),
+    ("34:23:ba", "Samsung"), ("78:1f:db", "Samsung"), ("b4:07:f9", "Samsung"),
+    ("00:e0:4c", "Realtek"), ("52:54:00", "QEMU/VM"), ("ae:b4:fd", "Dell"),
+    ("00:14:22", "Dell"), ("18:03:73", "Dell"), ("f8:bc:12", "Dell"),
+    ("00:1e:10", "Intel"), ("00:24:d7", "Intel"), ("34:13:e8", "Intel"),
+    ("3c:fd:fe", "Intel"), ("94:65:9c", "Intel"), ("a0:ce:c8", "Intel"),
+    ("00:19:c5", "Sony"), ("00:1c:bf", "Intel"), ("30:52:cb", "Liteon"),
+    ("00:0c:29", "VMware"), ("08:00:27", "VirtualBox"), ("00:50:56", "VMware"),
+    ("00:1a:11", "Google"), ("f4:f5:d8", "Google"), ("3c:5a:b4", "Google"),
+    ("00:9a:cd", "Huawei"), ("00:e0:fc", "Huawei"), ("28:6e:d4", "Huawei"),
+    ("48:db:50", "Huawei"), ("e0:24:7f", "Huawei"), ("30:d1:7e", "Huawei"),
+    ("00:ec:0a", "Xiaomi"), ("34:ce:00", "Xiaomi"), ("78:11:dc", "Xiaomi"),
+    ("8c:be:be", "Xiaomi"), ("f0:b4:29", "Xiaomi"), ("50:8f:4c", "Xiaomi"),
+    ("00:0e:8f", "Sercomm"), ("00:23:cd", "Tecno"), ("98:59:49", "Tecno"),
+    ("00:66:4b", "Huawei"), ("9c:e6:5e", "Huawei"), ("68:a0:f6", "Huawei"),
+    ("00:15:ff", "Nokia"), ("00:1f:5c", "Nokia"), ("c8:d7:19", "Vivo"),
+    ("00:0e:58", "Sonos"), ("00:04:20", "Slim Devices"), ("b8:27:eb", "Raspberry Pi"),
+    ("dc:a6:32", "Raspberry Pi"), ("00:1d:0f", "TP-Link"), ("50:c7:bf", "TP-Link"),
+    ("a4:2b:b0", "TP-Link"), ("00:0a:f5", "Airgo"), ("20:47:da", "Infinix"),
+    ("00:07:61", "Micro-star"), ("ac:89:f6", "Amazon"), ("44:65:0d", "Amazon"),
+    ("00:24:e4", "Withings"), ("5c:cf:7f", "Espressif"), ("24:0a:c4", "Espressif"),
+]
+
+def oui_vendor(mac):
+    p = (mac or "").strip().lower()[:8]
+    for pre, name in OUI_VENDORS:
+        if p.startswith(pre):
+            return name
+    return "Unknown device"
+
 def sh(args, timeout=25):
     try:
         return subprocess.run([ADB] + args, capture_output=True, text=True, timeout=timeout).stdout
@@ -69,7 +103,8 @@ def watcher():
                         c["online"] = True
                     else:
                         clients[mac] = {"mac": mac, "ip": ip, "first_seen": now, "last_seen": now,
-                                        "online": True, "readable": time.strftime("%H:%M:%S", time.localtime(now))}
+                                        "online": True, "vendor": oui_vendor(mac),
+                                        "readable": time.strftime("%H:%M:%S", time.localtime(now))}
                 for mac, c in clients.items():
                     if now - c["last_seen"] > 25:
                         c["online"] = False
@@ -85,6 +120,11 @@ def watcher():
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        super().end_headers()
 
 if __name__ == "__main__":
     threading.Thread(target=watcher, daemon=True).start()
