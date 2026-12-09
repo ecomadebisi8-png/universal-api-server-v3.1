@@ -66,16 +66,30 @@ document.getElementById('save').onclick = () => {
   load();
 };
 
+async function tryFetch(ip) {
+  const ip_ = ip.trim();
+  const urls = [];
+  urls.push('data.json?t=' + Date.now());  // same-origin (localhost:8765 mode)
+  if (ip_) urls.push('http://' + ip_ + ':8765/data.json?t=' + Date.now());
+  for (const u of urls) {
+    try {
+      const r = await fetch(u);
+      if (r.ok) return await r.json();
+    } catch (e) {}
+  }
+  return null;
+}
+
 async function load() {
   const ip = ipField.value.trim();
-  if (!ip) {
+  const d = await tryFetch(ip);
+  if (!d) {
     document.getElementById('status').className = 'pill off';
-    document.getElementById('status').textContent = '● SET SERVER IP';
-    document.getElementById('list').innerHTML = '<div class="card"><div class="empty">Enter your laptop IP above to start live scanning.</div></div>';
+    document.getElementById('status').textContent = '● SERVER UNREACHABLE';
+    document.getElementById('list').innerHTML = '<div class="card"><div class="empty">Cannot reach the laptop server.<br>1. USB tunnel: open <b>http://localhost:8765/</b> on this phone<br>2. Or same WiFi/hotspot: enter the laptop IP above</div></div>';
     return;
   }
   try {
-    const d = await (await fetch('http://' + ip + ':8765/data.json?t=' + Date.now())).json();
     const now = Date.now() / 1000;
     const clients = d.clients || [];
     const onlineCount = clients.filter(c => c.online).length;
