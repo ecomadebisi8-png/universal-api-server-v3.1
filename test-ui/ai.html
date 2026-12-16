@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI — Universal API Server v3.6</title>
+<title>AI — Universal API Server v4</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -21,11 +21,16 @@
     <div class="card-title">🔑 Session</div>
     <div class="card-desc">Register or log in, then load the default key. Everything on this page runs through it.</div>
     <div class="row" style="margin-top:10px;flex-wrap:wrap">
-      <button class="btn primary" onclick="loadDefaultKey()">Load default key</button>
-      <button class="btn ghost" onclick="rotateDefaultKey()">Rotate default key</button>
-      <button class="btn ghost" onclick="refreshQuota()">Refresh quota</button>
-    </div>
-    <div class="record-grid" id="quota-grid" style="margin-top:12px"><div class="console-empty">// quota appears here</div></div>
+          <button class="btn primary" onclick="loadDefaultKey()">Load default key</button>
+          <button class="btn ghost" onclick="rotateDefaultKey()">Rotate default key</button>
+          <button class="btn ghost" onclick="refreshQuota()">Refresh quota</button>
+        </div>
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <input class="input" id="ai-paste-key" placeholder="or paste any key: sk_live_…" style="flex:2;min-width:220px">
+          <button class="btn" style="flex:none" onclick="activatePastedKeyForAi()">Use pasted key</button>
+        </div>
+        <div class="small muted" style="margin-top:6px">Chat, embed and quota run on the ACTIVE credential — the token-bar pill says which one is live.</div>
+        <div class="record-grid" id="quota-grid" style="margin-top:12px"><div class="console-empty">// quota appears here</div></div>
   </div>
 
   <div class="grid two">
@@ -33,9 +38,10 @@
     <div class="card-title">🗂️ Your chats <span class="pill" style="color:var(--cyan)">v3.6 · synced</span></div>
     <div class="card-desc">Every chat is saved on the server — continue it here, or from any other device after logging in.</div>
     <div class="row" style="margin-top:10px">
-      <button class="btn primary" onclick="newConversation()">New chat</button>
-      <button class="btn ghost" onclick="loadConversations()">Refresh</button>
-    </div>
+          <button class="btn primary" onclick="newConversation()">New chat</button>
+          <button class="btn ghost" onclick="loadConversations()">Refresh</button>
+          <button class="btn ghost" onclick="closeConversation()" title="Detach from the saved chat and go stateless">Close chat</button>
+        </div>
     <div class="record-grid" id="conv-grid" style="margin-top:10px"><div class="console-empty">// log in to see your chats</div></div>
   </div>
 
@@ -52,20 +58,33 @@
   </div>
 
   <div class="card">
-    <div class="card-title">💬 Chat <span class="small muted" id="conv-indicator">— no chat selected (stateless)</span></div>
-    <div class="card-desc">Prompt in, tokens out. Leave <span class="mono">model</span> blank for the fine-tuned default. Pick a chat on the left (or hit New chat) to continue it — history is replayed server-side, you only send the new message.</div>
-    <div class="chat-thread" id="chat-thread"><div class="console-empty">// select a chat to see its history, then send a message</div></div>
-    <label class="field-label" for="chat-msg">Message</label>
-    <textarea id="chat-msg" rows="3" placeholder="hey uas, who are you?"></textarea>
-    <label class="field-label" for="chat-model">Model (optional)</label>
-    <input id="chat-model" placeholder="@cf/meta/llama-3.1-8b-instruct-fp8">
-    <div class="row" style="margin-top:10px">
-      <button class="btn primary" onclick="sendChat()">Send</button>
-      <button class="btn ghost" onclick="sendChatStream()">Send (stream)</button>
+      <div class="card-title">💬 Chat <span class="small muted" id="conv-indicator">— no chat selected (stateless)</span></div>
+      <div class="card-desc">Prompt in, tokens out. Pick a chat on the left (or New chat) to continue it — history is replayed server-side, you only send the new message. Reload the page mid-chat and it resumes right where you left it, on any device.</div>
+      <div class="resume-banner" id="resume-banner" style="display:none"></div>
+      <div class="chat-thread" id="chat-thread"><div class="console-empty">// select a chat to see its history, then send a message</div></div>
+      <label class="field-label" for="chat-msg">Message</label>
+            <textarea id="chat-msg" rows="3" placeholder="hey uas, who are you? · what is my ai quota · create an api key named invoices"></textarea>
+            <div class="row" style="margin-top:6px;align-items:center">
+              <label class="hint" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="agent-mode" onchange="toggleAgentMode(this.checked)">
+                Agent mode — this chat can use tools (keys, apps, quota)
+              </label>
+              <span class="grow"></span>
+              <span class="hint" id="agent-mode-hint"></span>
+            </div>
+            <div class="row" style="margin-top:10px;align-items:flex-end">
+        <div style="flex:2;min-width:220px">
+          <label class="field-label" for="chat-model">Model</label>
+          <select id="chat-model"><option value="">server default (uas-default)</option></select>
+        </div>
+        <button class="btn ghost" style="flex:none" onclick="loadModelCatalog()" title="Re-fetch the live model catalog">↻ models</button>
+        <button class="btn" style="flex:none" onclick="sendChat()">Send</button>
+                <button class="btn primary" style="flex:none" onclick="sendChatStream()">Send (stream)</button>
+                <button class="btn ghost" style="flex:none" onclick="sendConvMessage()" title="v4.7.3: the one-call route — POST /conversations/:id/messages">Send via /messages</button>
+      </div>
+      <div class="small muted" style="margin-top:8px">Stream renders token-by-token; plain waits for the whole reply. The quota card and your chat list keep themselves fresh.</div>
+      <div class="chat-out" id="chat-out"><div class="console-empty">// the reply lands here</div></div>
     </div>
-    <div class="small muted" style="margin-top:8px">Stream renders token-by-token; plain waits for the whole reply.</div>
-    <div class="chat-out" id="chat-out"><div class="console-empty">// the reply lands here</div></div>
-  </div>
 
   <div class="card">
     <div class="card-title">🧮 Embeddings</div>
@@ -73,10 +92,28 @@
     <textarea id="embed-input" rows="2" placeholder="chelsea football club">chelsea football club</textarea>
     <div class="row" style="margin-top:10px"><button class="btn" onclick="sendEmbed()">Embed</button></div>
     <div class="small muted" id="embed-out" style="margin-top:8px">// vector summary lands here</div>
-  </div>
+      </div>
 
-  <div class="card">
-    <div class="card-title">🗺️ Endpoints</div>
+      <!-- v4.8: the agent playground -->
+      <div class="card">
+        <div class="card-title">🤖 Agent <span class="small muted" id="agent-conv-indicator">— no chat selected (standalone)</span></div>
+        <div class="card-desc">Ask in plain English; the agent decides whether a tool is needed, runs it as YOU, then answers with the real values and a next step. With a chat selected, the agent run saves into that conversation. <span class="mono">POST /api/v1/ai/agent</span> · <span class="mono">GET /api/v1/ai/tools</span></div>
+        <div class="row" style="margin-bottom:8px">
+          <button class="btn small ghost" style="flex:none" onclick="loadAgentTools()">↻ tools</button>
+          <span class="hint" id="agent-tools-hint">// load the live tool catalog</span>
+        </div>
+        <div class="field"><label>Ask the agent</label><textarea class="input" id="agent-msg" rows="2" placeholder="what is my ai quota today? · create an api key named invoices · list my apps"></textarea></div>
+        <div class="row">
+          <button class="btn primary" onclick="askAgent()">Ask</button>
+          <button class="btn ghost" onclick="askAgent('what is my ai quota today?')">Quota</button>
+          <button class="btn ghost" onclick="askAgent('list my api keys')">List keys</button>
+        </div>
+        <div class="divider"></div>
+        <div class="chat-thread" id="agent-thread"><div class="console-empty">// tool steps and answers appear here</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🗺️ Endpoints</div>
     <div class="endpoint-terms">
       <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/ai/chat</span><span class="grow"></span><span class="pill green">{ messages, model?, max_tokens?, stream? }</span></div>
       <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/ai/embed</span><span class="grow"></span><span class="pill">{ texts: string[] }</span></div>
@@ -108,6 +145,10 @@
   .field-label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
   textarea,input[type=text],#chat-model{width:100%;background:var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:14px;resize:vertical}
   #chat-model:focus{outline:none;border-color:var(--accent)}
+  select#chat-model{width:100%;background:var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-family:var(--mono);font-size:12.5px}
+  .resume-banner{margin:0 0 10px;padding:8px 12px;border:1px dashed var(--border-strong);border-radius:10px;font-size:12.5px;color:var(--muted);background:rgba(34,211,238,0.05)}
+  .resume-banner b{color:var(--cyan)}
+  .msg .msg-time{font-size:10px;opacity:.75;margin-top:2px}
   .chat-out{margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;min-height:48px;font-size:14px;white-space:pre-wrap}
   .chat-thread{margin-top:4px;margin-bottom:12px;max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
   .msg{padding:9px 12px;border:1px solid var(--border);border-radius:10px;font-size:14px;max-width:85%;white-space:pre-wrap}
@@ -116,7 +157,60 @@
 </style>
 <script src="assets/app.js"></script>
 <script>
-  function clearConsole() { document.getElementById('console').innerHTML = '<div class="console-empty">// responses appear here</div>' }
+  /* Safe by construction: static placeholder via textContent. */
+  function clearConsole() {
+    const body = document.getElementById('console')
+    const empty = document.createElement('div')
+    empty.className = 'console-empty'
+    empty.textContent = '// responses appear here'
+    body.replaceChildren(empty)
+  }
+
+  /* -- v4.3: model picker fed by the live catalog (+ a curated fallback) -- */
+  /* v4.8.4: the honest list. The @cf/* chat models DO NOT run on this
+       Cloudflare account (they 5007), so the console offers the smart Groq
+       models + the one model that genuinely always works (the LoRA). */
+    const CURATED_MODELS = [
+      ['', 'server default (the smart model · Groq gpt-oss-120b)'],
+      ['openai/gpt-oss-120b', 'GPT-OSS 120B · Groq · strongest'],
+      ['openai/gpt-oss-20b', 'GPT-OSS 20B · Groq · fastest'],
+      ['qwen/qwen3.8-27b', 'Qwen 3.8 27B · Groq · versatile + code'],
+      ['allam-2-7b', 'Allam 2 7B · Groq · Arabic-first'],
+      ['@cf/mistral/mistral-7b-instruct-v0.2-lora', 'UAS Default LoRA · local, always on'],
+      ['bge-m3', 'BGE-M3 · embeddings'],
+    ]
+
+  async function loadModelCatalog() {
+    const sel = document.getElementById('chat-model')
+    const keep = localStorage.getItem('uas_model') || ''
+    sel.innerHTML = CURATED_MODELS.map(([id, label]) =>
+      `<option value="${esc(id)}">${esc(label)}</option>`).join('')
+    if (keep && !CURATED_MODELS.some(([id]) => id === keep)) {
+      sel.innerHTML += `<option value="${esc(keep)}">${esc(keep)} (saved)</option>`
+    }
+    if (keep) sel.value = keep
+    // The public catalog endpoint is authoritative — it can deprecate ids, so
+    // mark anything it no longer advertises and append anything new.
+    const r = await api('GET', '/api/v1/ai/models', undefined, { noAuth: true })
+    consoleLog('console', 'GET', '/api/v1/ai/models', r)
+    const live = Array.isArray(r.data?.models) ? r.data.models : []
+    if (live.length) {
+      const known = new Set([...sel.options].map((o) => o.value).filter(Boolean))
+      for (const m of live) {
+        const id = typeof m === 'string' ? m : (m.id || m.name)
+        if (id && !known.has(id)) {
+          sel.innerHTML += `<option value="${esc(id)}">${esc(id)}</option>`
+          known.add(id)
+        }
+      }
+      if (keep) sel.value = keep
+    }
+  }
+
+  document.getElementById('chat-model').addEventListener('change', (e) => {
+    localStorage.setItem('uas_model', e.target.value)
+    toast('info', 'Model selected', e.target.value || 'server default (uas-default)')
+  })
 
   /* -- key plumbing -- */
   async function loadDefaultKey() {
@@ -144,7 +238,40 @@
     }
   }
 
+  /** The "Use pasted key" button: refreshQuota already handles the paste box. */
+  async function activatePastedKeyForAi() { return refreshQuota() }
+
   async function refreshQuota() {
+  /**
+   * Paste-any-key on the AI page: validate the pasted key against the server
+   * (raw fetch, so the stored key can't mask it), then it becomes the active
+   * credential for chat/embed/quota.
+   */
+  const pasteEl = document.getElementById('ai-paste-key')
+  const key = (pasteEl?.value || '').trim()
+  if (key) {
+    let status = 0, q = {}
+    try {
+      const res = await fetch(`${Store.base}/api/v1/ai/quota`, { headers: { 'X-API-Key': key } })
+      status = res.status
+      q = await res.json().catch(() => ({}))
+    } catch { return toast('err', 'Network error', 'Could not reach the server') }
+    consoleLog('console', 'GET', '/api/v1/ai/quota (pasted key)', { status, data: q })
+    if (status !== 200) {
+      return toast('err', status === 401 ? 'Key rejected' : `Unexpected ${status}`, 'Check the key, or that it was not revoked')
+    }
+    Store.apiKey = key
+    Store.useKeyFirst = true
+    pasteEl.value = ''
+    renderTokenBar()
+    toast('ok', 'Pasted key active', 'Chat + embed now use it')
+        // same card shape the Refresh quota button renders
+        renderCards('quota-grid', [q], [
+          { label: 'key', get: (x) => x.key_class === 'owner' ? 'default · OWNER' : 'standard', color: (x) => x.key_class === 'owner' ? 'var(--cyan)' : 'var(--muted)' },
+          { label: 'used today', get: (x) => `${x.today?.used_tokens ?? 0} tok / ${x.today?.requests ?? 0} req` },
+        ])
+        return
+      }
     if (!Store.token && !Store.apiKey) return
     const r = await api('GET', '/api/v1/ai/quota', undefined, { useApiKey: true })
     consoleLog('console', 'GET', '/api/v1/ai/quota', r)
@@ -209,39 +336,89 @@
   }
 
   async function selectConversation(conv) {
-    if (!conv) return
-    convId = conv.id
-    document.getElementById('conv-indicator').textContent = `— ${conv.title || 'chat'} (saved)`
-    const r = await api('GET', `/api/v1/ai/conversations/${conv.id}/messages`, { })
-    consoleLog('console', 'GET', `/api/v1/ai/conversations/${conv.id}/messages`, r)
-    renderThread(r.data?.messages ?? [])
-  }
+      if (!conv) return
+      convId = conv.id
+      Store.convId = conv.id
+      Store.convTitle = conv.title || 'chat'
+      document.getElementById('conv-indicator').textContent = `— ${conv.title || 'chat'} (saved)`
+      const aind = document.getElementById('agent-conv-indicator')
+      if (aind) aind.textContent = `— saves into "${conv.title || 'chat'}"`
+      const r = await api('GET', `/api/v1/ai/conversations/${conv.id}/messages`, { })
+      consoleLog('console', 'GET', `/api/v1/ai/conversations/${conv.id}/messages`, r)
+      const messages = r.data?.messages ?? []
+      renderThread(messages)
+      // the resume banner: this chat was restored, not just opened
+      const banner = document.getElementById('resume-banner')
+      if (banner) {
+        if (messages.length) {
+          banner.innerHTML = `resumed <b>${esc(conv.title || 'chat')}</b> · ${messages.length} messages · follows your account on every device`
+          banner.style.display = ''
+        } else {
+          banner.style.display = 'none'
+        }
+      }
+      // highlight the selected card
+      document.getElementById('conv-grid')?.querySelectorAll('.record').forEach((card) => { card.style.borderColor = '' })
+      const idx = conversations.findIndex((c) => c.id === conv.id)
+      const cards = document.getElementById('conv-grid')?.querySelectorAll('.record') ?? []
+      if (cards[idx]) cards[idx].style.borderColor = 'var(--cyan)'
+    }
+
+    /** Detach from the saved chat: next sends go stateless (old behavior). */
+    function closeConversation() {
+      convId = null
+      Store.convId = ''
+      Store.convTitle = ''
+      document.getElementById('conv-indicator').textContent = '— no chat selected (stateless)'
+      const aind = document.getElementById('agent-conv-indicator')
+      if (aind) aind.textContent = '— no chat selected (standalone)'
+      document.getElementById('resume-banner').style.display = 'none'
+      document.getElementById('chat-thread').innerHTML = '<div class="console-empty">// stateless mode — send a message to chat without saving it</div>'
+      document.getElementById('conv-grid')?.querySelectorAll('.record').forEach((card) => { card.style.borderColor = '' })
+      toast('info', 'Stateless mode', 'Messages will not be saved until you pick a chat again')
+    }
+
+    /** Reopen the chat you were last in (survives reloads, follows the account). */
+    async function restoreLastConversation() {
+      const id = Store.convId
+            if (!id) return
+            const conv = conversations.find((c) => c.id === id) ?? { id, title: Store.convTitle || 'chat' }
+            selectConversation(conv)
+          }
+
+          // v4.8.1: restore the agent-mode toggle (streaming stays plain — the agent
+          // answers non-streamed, so the stream button falls back to agent mode)
+          if (Store.agentMode) {
+            const box = document.getElementById('agent-mode')
+            if (box) { box.checked = true; toggleAgentMode(true) }
+          }
 
   function renderThread(messages) {
-    const el = document.getElementById('chat-thread')
-    if (!messages.length) {
-      el.innerHTML = '<div class="console-empty">// this chat is empty — send the first message</div>'
-      return
+      const el = document.getElementById('chat-thread')
+      if (!messages.length) {
+        el.innerHTML = '<div class="console-empty">// this chat is empty — send the first message</div>'
+        return
+      }
+      // untrusted server output → esc() everything before touching innerHTML
+      el.innerHTML = messages.map((m) => `
+        <div class="msg ${m.role === 'user' ? 'msg-user' : 'msg-ai'}">
+          <div class="small muted">${m.role === 'user' ? 'you' : 'uas AI'}<span class="msg-time"> · ${esc(fmtT(m.created_at))}</span></div>
+          <div>${esc(m.content)}</div>
+        </div>`).join('')
+      el.scrollTop = el.scrollHeight
     }
-    // untrusted server output → esc() everything before touching innerHTML
-    el.innerHTML = messages.map((m) => `
-      <div class="msg ${m.role === 'user' ? 'msg-user' : 'msg-ai'}">
-        <div class="small muted">${m.role === 'user' ? 'you' : 'uas AI'}</div>
-        <div>${esc(m.content)}</div>
-      </div>`).join('')
-    el.scrollTop = el.scrollHeight
-  }
 
-  function appendToThread(role, content) {
-    const el = document.getElementById('chat-thread')
-    if (el.querySelector('.console-empty')) el.innerHTML = ''
-    const div = document.createElement('div')
-    div.className = `msg ${role === 'user' ? 'msg-user' : 'msg-ai'}`
-    div.innerHTML = `<div class="small muted">${role === 'user' ? 'you' : 'uas AI'}</div><div>${esc(content)}</div>`
-    el.appendChild(div)
-    el.scrollTop = el.scrollHeight
-    return div
-  }
+    function appendToThread(role, content) {
+      const el = document.getElementById('chat-thread')
+      if (el.querySelector('.console-empty')) el.innerHTML = ''
+      const div = document.createElement('div')
+      div.className = `msg ${role === 'user' ? 'msg-user' : 'msg-ai'}`
+      // esc() on untrusted content before it touches innerHTML
+      div.innerHTML = `<div class="small muted">${role === 'user' ? 'you' : 'uas AI'}<span class="msg-time"> · ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span></div><div>${esc(content)}</div>`
+      el.appendChild(div)
+      el.scrollTop = el.scrollHeight
+      return div
+    }
 
   /* -- v3.6: user memory -- */
   async function loadMemory() {
@@ -295,27 +472,111 @@
     return body
   }
 
-  async function sendChat() {
-    const text = document.getElementById('chat-msg').value.trim()
-    if (!text) return toast('err', 'Empty', 'Type a message first')
-    const r = await api('POST', '/api/v1/ai/chat', chatBody())
-    consoleLog('console', 'POST', '/api/v1/ai/chat', r)
-    const out = document.getElementById('chat-out')
-    if (r.status === 200) {
-      if (convId) { appendToThread('user', text); appendToThread('assistant', String(r.data.response ?? '')) }
-      // esc() encodes &<>"' — content is untrusted server output, so escape it
-      out.innerHTML = `<div class="small muted">model ${esc(r.data.model)} · ${r.data.usage.total_tokens} tokens${convId ? ' · saved' : ''}</div>` + esc(r.data.response)
-      if (convId) loadConversations()
-    }
-    else if (r.status === 429) out.textContent = 'Daily quota exceeded — see the quota card above.'
-    refreshQuota()
-  }
+  /* v4.8.1: agent mode for the normal chat. When on, Send posts {agent:true}
+       (the server runs the tool-capable core, gated by AI_CHAT_TOOLS_ENABLED)
+       and the answers come back composed from the REAL tool values. */
+    function agentModeOn() { return document.getElementById('agent-mode')?.checked === true }
 
-  async function sendChatStream() {
-    const text = document.getElementById('chat-msg').value.trim()
-    if (!text) return toast('err', 'Empty', 'Type a message first')
-    const out = document.getElementById('chat-out')
-    out.textContent = ''
+    function toggleAgentMode(on) {
+      Store.agentMode = !!on
+      document.getElementById('agent-mode-hint').textContent = on
+        ? 'tools live — ask for your quota, keys, apps or say "create a key named x"'
+        : ''
+      if (on) toast('ok', 'Agent mode on', 'This chat can now use tools')
+    }
+
+    /** A stale conversation id (deleted elsewhere) must not wedge the chat. */
+    function dropStaleConversation(r) {
+      if (r.status === 404 && String(r.data?.error ?? '').includes('Conversation')) {
+        convId = null
+        Store.convId = ''
+        Store.convTitle = ''
+        document.getElementById('conv-indicator').textContent = '— no chat selected (stateless)'
+        const aind = document.getElementById('agent-conv-indicator')
+        if (aind) aind.textContent = '— no chat selected (standalone)'
+        document.getElementById('resume-banner').style.display = 'none'
+        toast('err', 'That chat no longer exists', 'Started a fresh stateless chat instead')
+        return true
+      }
+      return false
+    }
+
+    function chatAgentBody() {
+      const body = chatBody()
+      body.agent = true
+      return body
+    }
+
+async function sendChat() {
+      const text = document.getElementById('chat-msg').value.trim()
+      if (!text) return toast('err', 'Empty', 'Type a message first')
+      const out = document.getElementById('chat-out')
+
+      if (agentModeOn()) {
+        const r = await api('POST', '/api/v1/ai/chat', chatAgentBody())
+        consoleLog('console', 'POST', '/api/v1/ai/chat', r)
+        if (dropStaleConversation(r)) { await sendChat(); return }
+        const steps = r.data?.tool_steps ?? []
+        if (r.status === 200) {
+          if (convId) { appendToThread('user', text); appendToThread('assistant', String(r.data.reply ?? '')) }
+          const stepLines = steps.map((s) => `⚙ ${s.tool} → ${s.ok ? 'ok' : 'failed'} — ${s.summary}`).join('\n')
+          const fbLine = r.data.fallback === 'local' ? '⚠ the smart model was unavailable — the local model answered\n\n' : ''
+          out.textContent = fbLine + (stepLines ? stepLines + '\n\n' : '') + String(r.data.reply ?? '(no reply)')
+          if (convId) loadConversations()
+        } else if (r.status === 429) out.textContent = 'Daily quota exceeded — see the quota card above.'
+        else out.textContent = r.data?.error ?? 'The agent call failed'
+        refreshQuota()
+        return
+      }
+
+      const r = await api('POST', '/api/v1/ai/chat', chatBody())
+      consoleLog('console', 'POST', '/api/v1/ai/chat', r)
+      if (r.status === 200) {
+        if (convId) { appendToThread('user', text); appendToThread('assistant', String(r.data.response ?? '')) }
+        // esc() encodes the only dynamic values (model id + response text);
+        // the rest is static markup — untrusted content can't inject markup.
+        const fb = r.data.fallback === 'local'
+          ? ' · ⚠ the smart model was unavailable, the local one answered'
+          : ''
+        out.innerHTML = `<div class="small muted">model ${esc(r.data.model)} · ${r.data.usage.total_tokens} tokens${convId ? ' · saved' : ''}${fb}</div>` + esc(r.data.response)
+        if (convId) loadConversations()
+      }
+      else if (r.status === 429) out.textContent = 'Daily quota exceeded — see the quota card above.'
+      refreshQuota()
+    }
+
+      /** v4.7.3: the one-call route — POST /conversations/:id/messages.
+          Same outcome as Send with a chat selected (both turns persisted), but
+          the server does the persist-then-reply itself: the user turn is saved
+          BEFORE the model answers, so an outage can never swallow it. */
+      async function sendConvMessage() {
+        const text = document.getElementById('chat-msg').value.trim()
+        if (!text) return toast('err', 'Empty', 'Type a message first')
+        if (!convId) return toast('err', 'No chat selected', 'Pick a chat (or New chat) first')
+        const r = await api('POST', `/api/v1/ai/conversations/${convId}/messages`, { content: text })
+        consoleLog('console', 'POST', `/api/v1/ai/conversations/${convId}/messages`, r)
+        const out = document.getElementById('chat-out')
+        if (r.status === 201) {
+          appendToThread('user', text)
+          appendToThread('assistant', String(r.data.reply?.content ?? ''))
+          // esc() encodes the only dynamic value (the model id); the rest is static markup.
+      out.innerHTML = `<div class="small muted">model ${esc(r.data.model ?? '')} · ${r.data.usage?.total_tokens ?? 0} tokens · saved (user turn persisted before the reply)</div>`
+          if (convId) loadConversations()
+        } else if (r.status === 429) {
+          out.textContent = 'Daily quota exceeded — see the quota card above.'
+        } else {
+          out.textContent = r.data?.error ?? 'The message send failed'
+        }
+        refreshQuota()
+      }
+
+      async function sendChatStream() {
+          const text = document.getElementById('chat-msg').value.trim()
+          if (!text) return toast('err', 'Empty', 'Type a message first')
+          // agent mode is non-streamed by nature (tools run first) — reuse sendChat
+          if (agentModeOn()) return sendChat()
+          const out = document.getElementById('chat-out')
+          out.textContent = ''
     const streamed = convId ? appendToThread('user', text) : null
     const bubble = streamed ? appendToThread('assistant', '') : null
     try {
@@ -356,6 +617,64 @@
     refreshQuota()
   }
 
+  /* -- v4.8: the agent playground ----------------------------------------------
+   Plain-English asks. The server decides tool-vs-answer, runs the tools AS
+   the user, and we show each step so you can watch the agent think. */
+  let agentBusy = false
+
+  async function loadAgentTools() {
+    if (!Store.token) return toast('err', 'Sign in first', 'Capture a token on the auth page')
+    const r = await api('GET', '/api/v1/ai/tools')
+    consoleLog('console', 'GET', '/api/v1/ai/tools', r)
+    const hint = document.getElementById('agent-tools-hint')
+    if (r.status !== 200) { hint.textContent = r.data?.error ?? 'tools unavailable'; return }
+    const names = (r.data?.tools ?? []).map((t) => t.name ?? t.function?.name).filter(Boolean)
+    hint.textContent = `${names.length} tools live${r.data?.enabled === false ? ' (disabled)' : ''}: ${names.join(', ')} · max ${r.data?.max_steps ?? '?'} steps`
+  }
+
+  function agentStepLine(s) {
+    const row = document.createElement('div')
+    row.style.cssText = 'font-family:var(--mono, monospace);font-size:12px;color:var(--cyan);padding:2px 0'
+    row.textContent = `⚙ ${s.tool} → ${s.ok ? 'ok' : 'failed'} — ${s.summary}`
+    return row
+  }
+
+  async function askAgent(preset) {
+    if (agentBusy) return
+    const box = document.getElementById('agent-msg')
+    const text = (preset ?? box.value).trim()
+    if (!text) return toast('err', 'Empty', 'Type what you want the agent to do')
+    if (!Store.token) return toast('err', 'Sign in first', 'Capture a token on the auth page')
+    agentBusy = true
+    const thread = document.getElementById('agent-thread')
+    const you = document.createElement('div')
+    you.style.cssText = 'padding:4px 0;color:var(--muted);font-size:13px'
+    you.textContent = 'you: ' + text
+    thread.appendChild(you)
+    const thinking = document.createElement('div')
+    thinking.style.cssText = 'padding:4px 0;color:var(--muted);font-size:13px'
+    thinking.textContent = 'agent: thinking…'
+    thread.appendChild(thinking)
+    const body = { content: text }
+    if (convId) body.conversation_id = convId
+    const r = await api('POST', '/api/v1/ai/agent', body)
+    consoleLog('console', 'POST', '/api/v1/ai/agent', r)
+    thread.removeChild(thinking)
+    const steps = r.data?.tool_steps ?? []
+    for (const s of steps) thread.appendChild(agentStepLine(s))
+    const answer = document.createElement('div')
+    answer.style.cssText = 'padding:6px 0;color:var(--foreground);font-size:14px;white-space:pre-wrap'
+    answer.textContent = r.status === 200
+      ? `agent: ${r.data?.reply || '(no answer — check the steps above)'}${steps.length ? `  [${steps.length} tool step${steps.length === 1 ? '' : 's'}]` : ''}`
+      : `agent error (${r.status}): ${r.data?.error ?? 'failed'}`
+    thread.appendChild(answer)
+    thread.scrollTop = thread.scrollHeight
+    box.value = ''
+    agentBusy = false
+    refreshQuota()
+    if (convId) loadConversations()
+  }
+
   async function sendEmbed() {
     const raw = document.getElementById('embed-input').value
     const texts = raw.split('\n').map((s) => s.trim()).filter(Boolean)
@@ -375,8 +694,21 @@
     return d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
   }
 
-  if (Store.token) { loadConversations(); loadMemory() }
-  setTimeout(refreshQuota, 80)
+  /* -- boot: restore the last chat, load the model picker, start auto-refresh -- */
+    loadModelCatalog()
+    if (Store.token) {
+      loadConversations().then(restoreLastConversation) // resume where you left off
+      loadMemory()
+      refreshQuota()
+      // v4.3: data keeps itself fresh (skipped while the tab is hidden)
+      AutoRefresh.register('ai-quota', refreshQuota, 30000)
+      AutoRefresh.register('ai-conversations', loadConversations, 30000)
+      AutoRefresh.register('ai-memory', loadMemory, 60000)
+    } else {
+      setTimeout(refreshQuota, 80)
+    }
+    // leaving the page must not leave timers running
+    window.addEventListener('pagehide', () => AutoRefresh.stopAll())
 </script>
 </body>
 </html>
