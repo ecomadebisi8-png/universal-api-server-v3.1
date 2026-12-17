@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Auth — Universal API Server v3.1</title>
+<title>Auth — Universal API Server v4</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@
 
   <section class="hero">
     <h1>Auth <span class="grad">module</span></h1>
-    <p>Register, login, token rotation, logout, password change and OTP. Successful logins capture tokens into the session bar automatically.</p>
+    <p>Register, login, token rotation, logout, password change, password reset, per-device sessions and account deletion. Successful logins capture tokens into the session bar automatically — and every password-changing action signs the current device out, because the server now kills access tokens the moment the password changes.</p>
   </section>
 
   <div class="grid two">
@@ -31,12 +31,13 @@
     </div>
 
     <!-- Login -->
-    <div class="card">
-      <div class="card-title">🔑 Login</div>
-      <div class="card-desc">POST /api/v1/auth/login — issues a fresh token pair and a rotated refresh token.</div>
-      <div class="field"><label>Email</label><input class="input" id="lg-email" placeholder="you@example.com"></div>
-      <div class="field"><label>Password</label><input class="input" id="lg-password" placeholder="your password"></div>
-      <button class="btn primary" onclick="login()">Sign in</button>
+        <div class="card">
+          <div class="card-title">🔑 Login</div>
+            <div class="card-desc">POST /api/v1/auth/login — issues a fresh token pair and a rotated refresh token. Too many wrong passwords locks the email (configurable on the server); the lockout shows a live seconds countdown below and never restarts while you keep trying.</div>
+            <div class="field"><label>Email</label><input class="input" id="lg-email" placeholder="you@example.com"></div>
+            <div class="field"><label>Password</label><input class="input" id="lg-password" placeholder="your password"></div>
+            <button class="btn primary" onclick="login()">Sign in</button>
+            <div id="lock-countdown" class="hint" style="margin-top:10px;min-height:22px;font-variant-numeric:tabular-nums"></div>
     </div>
 
     <!-- Me -->
@@ -64,7 +65,7 @@
     <!-- Logout -->
     <div class="card">
       <div class="card-title">🚪 Logout</div>
-      <div class="card-desc">POST /api/v1/auth/logout — kills one refresh token · /logout-all — kills every session for the user.</div>
+      <div class="card-desc">POST /api/v1/auth/logout — kills one refresh token · /logout-all — kills every session for the user, refresh tokens AND access tokens.</div>
       <div class="field"><label>Refresh token</label><textarea class="input" id="lo-token" rows="2"></textarea></div>
       <div class="row">
         <button class="btn" onclick="logout()">Logout this token</button>
@@ -75,7 +76,7 @@
     <!-- Change password -->
     <div class="card">
       <div class="card-title">🛡️ Change password</div>
-      <div class="card-desc">POST /api/v1/auth/change-password — revokes all refresh tokens. Same as old → 400. Min 8 chars.</div>
+      <div class="card-desc">POST /api/v1/auth/change-password — kills every session (refresh tokens AND access tokens, via the token version). Same as old → 400. Min 8 chars. Bad input gets a 400 naming the exact field.</div>
       <div class="field"><label>Current password</label><input class="input" id="cp-current" type="text"></div>
       <div class="field"><label>New password</label><input class="input" id="cp-new" type="text"></div>
       <button class="btn primary" onclick="changePassword()">Change password</button>
@@ -93,23 +94,95 @@
       </div>
     </div>
 
-    <!-- Module map -->
-    <div class="card">
-      <div class="card-title">🗺️ Endpoint map</div>
-      <div class="card-desc">Everything in this module:</div>
-      <div class="endpoint-terms">
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/register</span></div>
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/login</span></div>
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/refresh</span></div>
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/logout</span></div>
-        <div class="endpoint"><span class="chip get">GET</span><span class="path">/api/v1/auth/me</span></div>
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/change-password</span></div>
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/logout-all</span></div>
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/send-otp</span></div>
-        <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/verify-otp</span></div>
+    <!-- Password reset -->
+        <div class="card">
+          <div class="card-title">🔐 Password reset</div>
+          <div class="card-desc">POST /api/v1/auth/forgot → POST /api/v1/auth/reset. Forgot answers the same for every email (no user enumeration) and echoes the code while DEV_OTP_ECHO is on; the reset kills every session instantly.</div>
+          <div class="field"><label>Email</label><input class="input" id="fr-email" placeholder="you@example.com"></div>
+          <div class="row">
+            <button class="btn" onclick="forgot()">Send reset code</button>
+            <span class="hint" style="align-self:center">10-min code, single use, 5 attempts</span>
+          </div>
+          <div class="divider"></div>
+          <div class="field"><label>Code</label><input class="input" id="fr-code" placeholder="6-digit code (auto-filled when echoed)"></div>
+          <div class="field"><label>New password</label><input class="input" id="fr-new" type="text" placeholder="min 8 characters"></div>
+          <button class="btn primary" onclick="resetPassword()">Reset & sign out everywhere</button>
+        </div>
+
+        <!-- Sessions -->
+        <div class="card">
+          <div class="card-title">📱 Your sessions</div>
+          <div class="card-desc">GET /api/v1/auth/sessions · DELETE /api/v1/auth/sessions/:id — every login is a device row (labelled by browser UA); sign one out without touching the others.</div>
+          <div class="row">
+            <button class="btn primary" onclick="loadSessions()">Load my devices</button>
+          </div>
+          <div class="record-grid" id="sessions-grid"><div class="console-empty">// load sessions to see your device cards</div></div>
+          <div class="divider"></div>
+          <div class="row">
+            <input class="input" id="ss-id" placeholder="session id to sign out">
+            <button class="btn danger" style="flex:none" onclick="revokeSession()">Sign out device</button>
+          </div>
+        </div>
+
+        <!-- Profile / biodata (v4.8.6) -->
+                <div class="card">
+                  <div class="card-title">🧑 Your profile</div>
+                  <div class="card-desc">GET / PATCH /api/v1/profile/me — your details. The AI agent reads them to answer "what is my name / age / email", and your friends see them. Every field is optional, and nothing here is public to other users.</div>
+                  <div class="row">
+                    <div class="field" style="flex:1"><label for="pd-name">Display name</label><input class="input" id="pd-name" placeholder="Temiloluwa Adebisi"></div>
+                    <div class="field" style="width:110px"><label for="pd-age">Age</label><input class="input" id="pd-age" type="number" min="0" max="130" placeholder="18"></div>
+                  </div>
+                  <div class="field"><label for="pd-bio">Bio</label><textarea class="input" id="pd-bio" rows="2" placeholder="Nigerian aspiring software developer, learning AI + Cloudflare…"></textarea></div>
+                  <div class="row">
+                    <div class="field" style="flex:1"><label for="pd-location">Location</label><input class="input" id="pd-location" placeholder="Lagos, Nigeria"></div>
+                    <div class="field" style="flex:1"><label for="pd-occupation">Occupation</label><input class="input" id="pd-occupation" placeholder="Student / developer"></div>
+                  </div>
+                  <div class="row">
+                    <div class="field" style="flex:1"><label for="pd-pronouns">Pronouns</label><input class="input" id="pd-pronouns" placeholder="he/him"></div>
+                    <div class="field" style="flex:1"><label for="pd-birthday">Birthday</label><input class="input" id="pd-birthday" placeholder="2008-04-08"></div>
+                  </div>
+                  <div class="row">
+                    <div class="field" style="flex:1"><label for="pd-website">Website</label><input class="input" id="pd-website" placeholder="https://…"></div>
+                    <div class="field" style="flex:1"><label for="pd-phone">Phone</label><input class="input" id="pd-phone" placeholder="+234… (private — only you and the agent see it)"></div>
+                  </div>
+                  <div class="row" style="margin-top:6px">
+                    <button class="btn" style="flex:none" onclick="saveProfile()">Save profile</button>
+                    <button class="btn ghost" style="flex:none" onclick="loadProfile()">Reload</button>
+                    <span class="grow"></span>
+                    <span class="hint" id="profile-state"></span>
+                  </div>
+                </div>
+
+                <!-- Delete account -->
+                <div class="card">
+          <div class="card-title">⚠️ Delete account</div>
+          <div class="card-desc">DELETE /api/v1/auth/account — password confirm, then a cascade erases keys, sessions, conversations, webhooks and admin grants. Owners are refused (the server cannot lock itself out).</div>
+          <div class="field"><label>Confirm with your password</label><input class="input" id="da-password" type="text"></div>
+          <button class="btn danger" onclick="deleteAccount()">Permanently delete my account</button>
+        </div>
+
+        <!-- Module map -->
+        <div class="card">
+          <div class="card-title">🗺️ Endpoint map</div>
+          <div class="card-desc">Everything in this module:</div>
+          <div class="endpoint-terms">
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/register</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/login</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/refresh</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/logout</span></div>
+            <div class="endpoint"><span class="chip get">GET</span><span class="path">/api/v1/auth/me</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/change-password</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/logout-all</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/send-otp</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/verify-otp</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/forgot</span></div>
+            <div class="endpoint"><span class="chip post">POST</span><span class="path">/api/v1/auth/reset</span></div>
+            <div class="endpoint"><span class="chip get">GET</span><span class="path">/api/v1/auth/sessions</span></div>
+            <div class="endpoint"><span class="chip delete">DEL</span><span class="path">/api/v1/auth/sessions/:id</span></div>
+            <div class="endpoint"><span class="chip delete">DEL</span><span class="path">/api/v1/auth/account</span></div>
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
 
   <div class="card">
     <div class="card-title">📡 Response console</div>
@@ -128,32 +201,150 @@
 </div>
 <script src="assets/app.js"></script>
 <script>
-  function clearConsole() { document.getElementById('console').innerHTML = '<div class="console-empty">// responses appear here</div>' }
+  /* Safe by construction: static placeholder via textContent. */
+  function clearConsole() {
+    const body = document.getElementById('console')
+    const empty = document.createElement('div')
+    empty.className = 'console-empty'
+    empty.textContent = '// responses appear here'
+    body.replaceChildren(empty)
+  }
   const g = (id) => document.getElementById(id).value.trim()
+    /* -- v4.7.1: the Turnstile handoff -------------------------------------------
+       The challenge lives on its OWN page (turnstile.html — deliberately not in
+       the nav). Guarded actions hop there, the solved token waits in
+       localStorage, and coming back the action resumes automatically. Flow:
+         login()  → no fresh token → remember the action + typed fields
+                 → redirect turnstile.html?next=auth.html
+         solved   → token stored, redirect auth.html?action=login
+         on load  → refill the fields, re-run the action WITH the token
+       Tokens are single-use: every guarded action makes a fresh hop, exactly
+       like the redirect flow describes. */
+    const TS_TOKEN_KEY = 'uas_ts_token'      // { token, ts } — ~5 min life, one use
+    const TS_PENDING_KEY = 'uas_ts_pending'  // { action, fields, hops, ts }
+    function tsFreshToken() {
+      try {
+        const raw = localStorage.getItem(TS_TOKEN_KEY)
+        if (!raw) return null
+        const box = JSON.parse(raw)
+        // only reuse a token we know is still inside its short life window
+        return Date.now() - Number(box.ts) < 4 * 60 * 1000 ? box.token : null
+      } catch { return null }
+    }
+    function tsPending() {
+      try { return JSON.parse(localStorage.getItem(TS_PENDING_KEY) || 'null') } catch { return null }
+    }
+    function tsRemember(action, fields) {
+      const prev = tsPending() || {}
+      localStorage.setItem(TS_PENDING_KEY, JSON.stringify({
+        action, fields, hops: Number(prev.hops) || 0, ts: Date.now(),
+      }))
+    }
+    function tsClear() {
+      localStorage.removeItem(TS_TOKEN_KEY)
+      localStorage.removeItem(TS_PENDING_KEY)
+    }
+    function tsRejected(r) {
+      return (r.status === 403 && r.data?.code === 'turnstile_failed') || (r.status === 400 && r.data?.code === 'turnstile_required')
+    }
+    /** Run a guarded call: with the token when we have a fresh one, otherwise
+        hop to the standalone challenge page and resume on return. */
+    async function tsGate(action, fields, run) {
+      const token = tsFreshToken()
+      if (token) {
+        const r = await run({ 'X-Turnstile-Token': token })
+        if (tsRejected(r)) {
+          tsClear()
+          const prev = tsPending() || {}
+          const hops = (Number(prev.hops) || 0) + 1
+          if (hops >= 3) {
+            toast('err', 'Bot check keeps failing', 'Wait a minute and try again')
+            return null
+          }
+          tsRemember(action, fields)
+          localStorage.setItem(TS_PENDING_KEY, JSON.stringify({ action, fields, hops, ts: Date.now() }))
+          toast('err', 'Challenge rejected', 'Opening a fresh challenge…')
+          setTimeout(() => { location.href = 'turnstile.html?next=auth.html' }, 900)
+          return null
+        }
+        tsClear() // spent — the next guarded action hops again
+        return r
+      }
+      tsRemember(action, fields)
+      toast('info', 'One quick check', 'Opening the verification page…')
+      setTimeout(() => { location.href = 'turnstile.html?next=auth.html' }, 500)
+      return null
+    }
 
   async function register() {
-    const body = { email: g('rg-email'), password: g('rg-password') }
-    if (!body.email || !body.password) return toast('err', 'Missing fields', 'Email and password required')
-    const r = await api('POST', '/api/v1/auth/register', body)
-    consoleLog('console', 'POST', '/api/v1/auth/register', r)
-    captureTokens(r.data)
-  }
+        const body = { email: g('rg-email'), password: g('rg-password') }
+        if (!body.email || !body.password) return toast('err', 'Missing fields', 'Email and password required')
+        const r = await tsGate('register', body, async (h) => {
+          const res = await api('POST', '/api/v1/auth/register', body, { headers: h })
+          consoleLog('console', 'POST', '/api/v1/auth/register', res)
+          return res
+        })
+        if (r) captureTokens(r.data)
+      }
   function prefillLogin() {
     document.getElementById('lg-email').value = g('rg-email')
     document.getElementById('lg-password').value = g('rg-password')
     document.getElementById('ot-email').value = g('rg-email')
     toast('ok', 'Copied to login form', '')
   }
-  async function login() {
-    const body = { email: g('lg-email'), password: g('lg-password') }
-    if (!body.email || !body.password) return toast('err', 'Missing fields', 'Email and password required')
-    const r = await api('POST', '/api/v1/auth/login', body)
-    consoleLog('console', 'POST', '/api/v1/auth/login', r)
-    captureTokens(r.data)
-  }
+  /* v4.3.1: live lockout countdown — ticks down every second from the
+       server's retry_after_seconds (computed from the ORIGINAL unlock time),
+       so the badge matches what the server would answer on any new attempt. */
+    let lockTimer = null
+    function fmtClock(s) {
+      return s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`
+    }
+    function stopLockCountdown(msg = '') {
+      if (lockTimer) { clearInterval(lockTimer); lockTimer = null }
+      const el = document.getElementById('lock-countdown')
+      if (el) { el.textContent = msg; el.style.color = msg ? 'var(--green)' : '' }
+    }
+    function startLockCountdown(seconds) {
+      const el = document.getElementById('lock-countdown')
+      if (!el) return
+      let left = Math.max(0, Math.ceil(Number(seconds) || 0))
+      if (lockTimer) clearInterval(lockTimer)
+      const tick = () => {
+        if (left <= 0) { stopLockCountdown('🔓 Lock expired — try signing in again'); return }
+        el.textContent = `🔒 Account locked — try again in ${fmtClock(left)}`
+        el.style.color = 'var(--red, #ef4444)'
+        left -= 1
+      }
+      tick()
+      lockTimer = setInterval(tick, 1000)
+    }
+    async function login() {
+          const body = { email: g('lg-email'), password: g('lg-password') }
+          if (!body.email || !body.password) return toast('err', 'Missing fields', 'Email and password required')
+          const r = await tsGate('login', body, async (h) => {
+            const res = await api('POST', '/api/v1/auth/login', body, { headers: h })
+            consoleLog('console', 'POST', '/api/v1/auth/login', res)
+            return res
+          })
+          if (!r) return
+          if (r.status === 429 && r.data?.code === 'account_locked') {
+            startLockCountdown(r.data.retry_after_seconds)
+            toast('err', 'Account locked', r.data?.error || 'Too many failed attempts')
+            return
+          }
+          stopLockCountdown()
+          captureTokens(r.data)
+        }
   async function me() {
     const r = await api('GET', '/api/v1/auth/me')
     consoleLog('console', 'GET', '/api/v1/auth/me', r)
+    // v4.8.7: /auth/me is JWT-only. Both credentials are sent automatically,
+    // and an expired token is refreshed once — so a 401 here means the session
+    // is really gone (or you only have an API key, which has no session).
+    if (r.status === 401) {
+      renderCards('me-grid', [], [])
+      return toast('err', 'No valid session', r.data?.error ?? 'Log in again on this page (or capture a fresh token)')
+    }
     const u = r.data && (r.data.user || r.data)
     const row = u && u.email ? u : null
     renderCards('me-grid', row ? [row] : [], [
@@ -220,6 +411,155 @@
     const r = await api('POST', '/api/v1/auth/verify-otp', body)
     consoleLog('console', 'POST', '/api/v1/auth/verify-otp', r)
     captureTokens(r.data)
+  }
+
+  /* -- v4.1: password reset -- */
+  async function forgot() {
+        const email = g('fr-email') || g('lg-email') || g('ot-email')
+        if (!email) return toast('err', 'Missing email', 'Type the account email first')
+        const r = await tsGate('forgot', { email }, async (h) => {
+          const res = await api('POST', '/api/v1/auth/forgot', { email }, { headers: h })
+          consoleLog('console', 'POST', '/api/v1/auth/forgot', res)
+          return res
+        })
+        if (!r) return
+        if (r.data?.otp_code) {
+          document.getElementById('fr-code').value = r.data.otp_code
+          toast('ok', 'Code echoed (dev mode)', r.data.message || 'Paste it into the reset card')
+        } else {
+          toast('ok', 'Reset code sent', r.data?.message || 'If the account exists, the code is on its way')
+        }
+      }
+  async function resetPassword() {
+    const email = g('fr-email') || g('lg-email') || g('ot-email')
+    const code = g('fr-code')
+    const newPassword = g('fr-new')
+    if (!email || !code || !newPassword) return toast('err', 'Missing fields', 'Email, code and new password required')
+    if (newPassword.length < 8) return toast('err', 'Too short', 'New password must be at least 8 characters')
+    const r = await api('POST', '/api/v1/auth/reset', { email, code, new_password: newPassword })
+    consoleLog('console', 'POST', '/api/v1/auth/reset', r)
+    if (r.status === 200) {
+      Store.clearSession(); renderTokenBar()
+      document.getElementById('lg-email').value = email
+      document.getElementById('lg-password').value = newPassword
+      toast('ok', 'Password reset', 'Every session was signed out — the login form now holds the new password')
+    } else if (r.status === 401) {
+      toast('err', 'Code rejected', 'Wrong, expired or already-used code — send a fresh one')
+    } else if (r.status === 400) {
+      const fields = (r.data?.issues ?? []).map((i) => `${i.path}: ${i.message}`).join(' · ')
+      toast('err', 'Invalid input', fields || r.data?.error || 'Check the fields')
+    }
+  }
+
+  /* -- v4.1: sessions -- */
+  async function loadSessions() {
+    const r = await api('GET', `/api/v1/auth/sessions${Store.refresh ? `?refresh_token=${encodeURIComponent(Store.refresh)}` : ''}`)
+    consoleLog('console', 'GET', '/api/v1/auth/sessions', r)
+    const rows = Array.isArray(r.data?.sessions) ? r.data.sessions : []
+    renderCards('sessions-grid', rows, [
+      { label: 'device', get: (s) => s.label || 'unknown device' },
+      { label: 'started', get: (s) => fmtA(s.created_at) },
+      { label: 'expires', get: (s) => fmtA(s.expires_at) },
+      { label: 'this device', get: (s) => s.current ? 'YES' : '', color: (s) => s.current ? 'var(--green)' : 'var(--muted)' },
+      { label: 'session id', key: 'id', mono: true, copy: true },
+    ])
+  }
+  async function revokeSession() {
+    const id = g('ss-id')
+    if (!id) return toast('err', 'No session id', 'Load devices and copy a session id')
+    const r = await api('DELETE', `/api/v1/auth/sessions/${id}`)
+    consoleLog('console', 'DELETE', '/api/v1/auth/sessions/' + id, r)
+    if (r.status === 200) { toast('ok', 'Device signed out', ''); loadSessions() }
+        else if (r.status === 404) toast('err', 'Not found', 'No live session with that id')
+      }
+
+      /* v4.7.1: come back from the challenge page and finish what was started.
+         turnstile.html redirects here with ?action=<register|login|forgot> once
+         the challenge passes; we refill the exact fields the user typed and
+         re-run the action with the token waiting in localStorage. */
+      window.addEventListener('load', async () => {
+        const q = new URLSearchParams(location.search)
+        const action = q.get('action')
+        const pending = tsPending()
+        if (!action || !pending || pending.action !== action) return
+        const fields = pending.fields || {}
+        // strip the flag so a page refresh can never double-fire the action
+        history.replaceState({}, '', location.pathname)
+        if (action === 'register') {
+          document.getElementById('rg-email').value = fields.email || ''
+          document.getElementById('rg-password').value = fields.password || ''
+          toast('info', 'Verified', 'Finishing your registration…')
+          await register()
+        } else if (action === 'login') {
+          document.getElementById('lg-email').value = fields.email || ''
+          document.getElementById('lg-password').value = fields.password || ''
+          toast('info', 'Verified', 'Signing you in…')
+          await login()
+        } else if (action === 'forgot') {
+          const email = fields.email || document.getElementById('fr-email').value || document.getElementById('lg-email').value
+          document.getElementById('fr-email').value = email
+          toast('info', 'Verified', 'Sending your reset code…')
+          await forgot()
+        }
+      })
+
+      /* -- v4.1: self-serve account deletion -- */
+  /* v4.8.6: the profile / biodata card — read + save the caller's details */
+  async function loadProfile() {
+    if (!Store.token) return toast('err', 'No session', 'Login on the Auth page first')
+    const r = await api('GET', '/api/v1/profile/me')
+    consoleLog('auth', 'GET', '/api/v1/profile/me', r)
+    if (r.status !== 200) return toast('err', 'Could not load your profile', r.data?.error ?? '')
+    const b = r.data?.biodata ?? {}
+    document.getElementById('pd-name').value = b.display_name ?? ''
+    document.getElementById('pd-age').value = b.age ?? ''
+    document.getElementById('pd-bio').value = b.bio ?? ''
+    document.getElementById('pd-location').value = b.location ?? ''
+    document.getElementById('pd-occupation').value = b.occupation ?? ''
+    document.getElementById('pd-pronouns').value = b.pronouns ?? ''
+    document.getElementById('pd-birthday').value = b.birthday ?? ''
+    document.getElementById('pd-website').value = b.website ?? ''
+    document.getElementById('pd-phone').value = b.phone ?? ''
+    document.getElementById('profile-state').textContent = 'loaded — the agent can already answer questions about these'
+  }
+
+  async function saveProfile() {
+    if (!Store.token) return toast('err', 'No session', 'Login on the Auth page first')
+    const body = {
+      display_name: document.getElementById('pd-name').value.trim(),
+      age: Number(document.getElementById('pd-age').value) || 0,
+      bio: document.getElementById('pd-bio').value.trim(),
+      location: document.getElementById('pd-location').value.trim(),
+      occupation: document.getElementById('pd-occupation').value.trim(),
+      pronouns: document.getElementById('pd-pronouns').value.trim(),
+      birthday: document.getElementById('pd-birthday').value.trim(),
+      website: document.getElementById('pd-website').value.trim(),
+      phone: document.getElementById('pd-phone').value.trim(),
+    }
+    const r = await api('PATCH', '/api/v1/profile/me', body)
+    consoleLog('auth', 'PATCH', '/api/v1/profile/me', r)
+    if (r.status === 200) {
+      document.getElementById('profile-state').textContent = 'saved'
+      toast('ok', 'Profile saved', 'The AI now knows your details — try “who am i” in the agent')
+    } else {
+      document.getElementById('profile-state').textContent = 'save failed'
+      toast('err', 'Save failed', r.data?.error ?? '')
+    }
+  }
+
+  async function deleteAccount() {
+    const password = g('da-password')
+    if (!password) return toast('err', 'Missing password', 'Confirm with your password first')
+    const r = await api('DELETE', '/api/v1/auth/account', { password })
+    consoleLog('console', 'DELETE', '/api/v1/auth/account', r)
+    if (r.status === 200) {
+      Store.clearSession(); renderTokenBar()
+      toast('ok', 'Account deleted', r.data?.note || 'Everything tied to it is erased')
+    } else if (r.status === 401) {
+      toast('err', 'Wrong password', 'The account was NOT deleted')
+    } else if (r.status === 409) {
+      toast('err', 'Owner account', r.data?.error || 'Owners cannot self-delete')
+    }
   }
 
   // prefill refresh fields from the session on load
